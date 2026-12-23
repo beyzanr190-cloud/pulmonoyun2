@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Pulmoner Rehabilitasyon Oyunu</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;font-family:sans-serif}
+body{overflow:hidden;background:#1e293b;color:#fff}
+canvas{display:block;width:100vw;height:100vh}
+.hud{position:fixed;top:12px;left:12px;right:12px;display:flex;justify-content:space-between;pointer-events:none}
+.box{background:rgba(15,23,42,.85);padding:8px 12px;border-radius:12px;border:1px solid #475569;font-size:12px}
+.score{color:#fde047;font-weight:700;font-size:15px}
+.panel{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);width:94%;max-width:520px;background:rgba(15,23,42,.92);padding:14px;border-radius:18px;border:1px solid #475569}
+.tag{background:#2563eb;display:inline-block;padding:3px 8px;border-radius:6px;font-size:11px;font-weight:700;margin-bottom:6px}
+.q{font-size:13px;line-height:1.35;margin-bottom:9px}
+.btn{width:100%;text-align:left;background:#1e293b;border:1px solid #64748b;color:#fff;padding:9px 11px;border-radius:10px;font-size:12px;margin-bottom:6px;cursor:pointer}
+.btn:active{background:#2563eb}
+.modal{position:fixed;top:35%;left:50%;transform:translate(-50%,-50%);width:90%;max-width:440px;background:#0f172a;padding:18px;border-radius:18px;border:2px solid #facc15;text-align:center;display:none;z-index:20}
+.modal.err{border-color:#f87171}
+.m-title{font-size:24px;font-weight:900;color:#facc15;margin:4px 0}
+.modal.err .m-title{color:#f87171}
+.m-desc{font-size:12px;text-align:left;background:#1e293b;padding:10px;border-radius:10px;margin:10px 0;line-height:1.4}
+.m-next{width:100%;padding:11px;border:none;border-radius:10px;background:#facc15;color:#0f172a;font-weight:800;font-size:14px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div class="box" id="vit">SpO₂: %94 | KH: 96</div>
+  <div class="box" style="text-align:right"><div id="lvl" style="font-weight:800;font-size:18px">01 / 02</div><div class="score" id="scr">0 puan</div></div>
+</div>
+<div class="modal" id="mod">
+  <div id="m-sub" style="font-size:11px;color:#93c5fd">SONUÇ</div>
+  <div class="m-title" id="m-tit">TAMAMLANDI</div>
+  <div class="m-desc" id="m-dsc"></div>
+  <button class="m-next" onclick="nxt()">Devam Et →</button>
+</div>
+<div class="panel">
+  <div class="tag" id="tag">Engel Kartı 1: Merdiven</div>
+  <div class="q" id="qt"></div>
+  <div id="opts"></div>
+</div>
+<script>
+const D=[
+{t:"Engel Kartı 1: Asansörsüz Apartman",q:"Stabil hasta 3. katta oturuyor. Dışarı yürüyüşü sonrası merdivenlerde erken nefes darlığı yaşıyor. Ne yapmalı?",v1:"SpO₂: %95 | Borg: 3",v2:"SpO₂: %86 | Borg: 8",o:[
+{k:"A",s:"Dışarı yürüyüşlerini iptal edip sadece evde oturarak egzersiz yapmak, merdiveni bırakmak.",ok:0,h:"DEKONDİSYON RİSKİ",r:"Stabil hastayı aktiviteden tamamen çekmek kas kaybına ve hareket korkusuna yol açar."},
+{k:"B",s:"Dururken burundan nefes alıp 1-2 basamak çıkarken büzük dudak solunumu ile vermek, ara sahanlıklarda dinlenmek.",ok:1,h:"TAMAMLANDI (+50 Puan)",r:"Büzük dudak solunumu hava yollarını açık tutar. Ara sahanlıklarda kısa molalar toparlanmayı hızlandırır."},
+{k:"C",s:"Derin nefes alıp tutarak basamakları hızlıca çıkmak ve ara sahanlıklarda hiç durmamak.",ok:0,h:"DİSPNE ATAĞI!",r:"Nefes tutmak göğüs içi basıncı artırır ve ani desatürasyona yol açar."}
+]},
+{t:"Engel Kartı 2: Soğuk Algınlığı ve Ateş",q:"Hasta 2 gündür hafif ateş (38 °C), artan balgam ve olağandan erken nefes darlığı yaşıyor. Ne yapmalı?",v1:"Ateş: 38.0°C | Hekim Kontrolü",v2:"Ateş: 38.5°C | Alevlenme!",o:[
+{k:"A",s:"'Terleyerek atarım' diyerek programa aynı şiddette devam etmek, inhaleri daha sık kullanmak.",ok:0,h:"ALEVLENME RİSKİ!",r:"Ateş ve enfeksiyon varken normal şiddette çalışmak kardiyopulmoner stresi artırır."},
+{k:"B",s:"Hekime danışmadan tam yatak istirahati yapmak; ateş düştüğü gün doğrudan eski şiddete dönmek.",ok:0,h:"YANLIŞ YAKLAŞIM",r:"Hekim değerlendirmesini geciktirmek ve hastalık sonrası ani yüklenmek dispneyi tetikler."},
+{k:"C",s:"Eğitime geçici ara verip hekime başvurmak; sıvı alımını sürdürmek, iyileşince düşük şiddetten kademeli dönmek.",ok:1,h:"TAMAMLANDI (+50 Puan)",r:"Ateş ve balgam artışı egzersiz durdurma kriteridir. Hekim kontrolü ve kademeli dönüş güvenlidir."}
+]}
+];
+let i=0,p=0,st="idle",tm=0;
+const cv=document.getElementById("c"),cx=cv.getContext("2d");
+function rs(){cv.width=innerWidth;cv.height=innerHeight}onresize=rs;rs();
+function ld(){
+  const d=D[i];
+  document.getElementById("lvl").innerText="0"+(i+1)+" / 02";
+  document.getElementById("tag").innerText=d.t;
+  document.getElementById("qt").innerText=d.q;
+  document.getElementById("vit").innerText=i===0?"SpO₂: %94 | KH: 96":"Ateş: 38.0°C | Öksürük +";
+  const bx=document.getElementById("opts");bx.innerHTML="";
+  d.o.forEach(x=>{
+    const b=document.createElement("button");b.className="btn";
+    b.innerHTML="<b>"+x.k+")</b> "+x.s;
+    b.onclick=()=>sel(x);bx.appendChild(b);
+  });
+  st=i===0?"idle":"fever";
+}
+function sel(x){
+  const m=document.getElementById("mod");
+  document.getElementById("m-tit").innerText=x.h;
+  document.getElementById("m-dsc").innerText=x.r;
+  if(x.ok){p+=50;document.getElementById("scr").innerText=p+" puan";document.getElementById("vit").innerText=D[i].v1;m.classList.remove("err");st=i===0?"climb":"rest";}
+  else{document.getElementById("vit").innerText=D[i].v2;m.classList.add("err");st="tired";}
+  m.style.display="block";
+}
+function nxt(){
+  document.getElementById("mod").style.display="none";
+  if(i<1)i++;else{i=0;p=0;document.getElementById("scr").innerText="0 puan";}
+  ld();
+}
+function loop(){
+  tm+=0.05;const w=cv.width,h=cv.height;
+  cx.fillStyle="#38bdf8";cx.fillRect(0,0,w,h);
+  cx.fillStyle="#fef3c7";cx.fillRect(w*0.1,h*0.18,120,h*0.4);
+  cx.fillStyle="#0284c7";cx.fillRect(w*0.1+25,h*0.23,30,30);cx.fillRect(w*0.1+65,h*0.23,30,30);
+  cx.fillStyle="#4ade80";cx.fillRect(0,h*0.55,w,h*0.45);
+  const sx=w*0.5,sy=h*0.54;
+  if(i===0){for(let k=0;k<5;k++){cx.fillStyle="#e2e8f0";cx.fillRect(sx+k*22,sy-k*18,65,18);cx.strokeRect(sx+k*22,sy-k*18,65,18);}}
+  let x=w*0.42,y=h*0.54,lg=0,tl=0,sh=0;
+  if(st==="idle")y+=Math.sin(tm*2)*3;
+  if(st==="climb"){let pr=(Math.sin(tm*1.5)+1)/2;x=sx+pr*90;y=sy-pr*75;lg=Math.sin(tm*5)*10;}
+  if(st==="tired"){tl=0.25;sh=Math.sin(tm*20)*3;}
+  if(st==="fever")sh=Math.sin(tm*22)*4;
+  cx.save();cx.translate(x+sh,y);
+  cx.strokeStyle="#0f172a";cx.lineWidth=8;
+  cx.beginPath();cx.moveTo(-6,-28);cx.lineTo(-8+lg,0);cx.moveTo(6,-28);cx.lineTo(8-lg,0);cx.stroke();
+  cx.rotate(tl);cx.fillStyle=i===0?"#2563eb":"#0d9488";cx.fillRect(-14,-66,28,40);
+  cx.fillStyle="#fdba74";cx.beginPath();cx.arc(0,-78,12,0,7);cx.fill();
+  cx.restore();
+  requestAnimationFrame(loop);
+}
+ld();loop();
+</script>
+</body>
+</html>
